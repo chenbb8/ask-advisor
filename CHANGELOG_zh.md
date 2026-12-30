@@ -6,6 +6,24 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/spec/v2.0.0.html)。
 
+## [0.1.1] - 2026-12-29
+
+### 变更
+
+- **Antigravity 统一单路径调度**：Antigravity 的全部单路与 1~3 路并发统一走宿主原生只读离线子代理 `invoke_subagent(TypeName="research")`。调用时按当前会话的实时 `invoke_subagent.Model` 枚举动态解析每个槽位（不写死静态模型表），支持通用档位（`inherit`/`flash_lite`/`flash`/`pro`）、无版本号系列短名（`<family> <effort>`、`<family>-<effort>`、多路 `<family>:<effort>`）与无深度命名模型（`orchestrator-neon`、`orchestrator-carbon`）。
+- **Antigravity 校验与提示**：给无深度档模型传入思考深度时，告警忽略深度并照常执行原目标。调用期传入未出现在实时枚举中的带版本号旧 slug（如 `gemini-4-*`、`gemini-3-*`）、歧义短名或枚举外模型会整批拒收（`0` 次子代理调用），并从实时枚举反推合规短名改写建议，不输出原始显示名（配置期仍原样存储）。设置会话默认配置缺少思考深度时的提前告警，现在豁免 `current`、通用档位与无深度命名模型。
+- **Gate 4 行数阈值**：交付前强制复核新增按行数触发的条件：本轮所有非测试代码文件累计净增删达到 `added + deleted >= 60` 行（即使不足 3 个文件）即强制触发一次，沿用既有非测试文件排除表，无豁免。
+- **评测集与冒烟清单**：`tests/evals/cases.json` 从 39 组扩至 41 组（`35 EN + 6 ZH`），新增 `c40-pre-delivery-60-lines` 与 `c41-pre-delivery-60-lines-excluded`；同步更新 `tests/smoke-checklist.md`，覆盖 Antigravity 单路径与 `--model sonnet --case ...` 定向回归用法。
+
+### 移除
+
+- **Antigravity `swarm` 调度路径**：移除基于 `swarm` 的多代理软隔离调度路径，以及配套的提示词工具限制、派发前配额预检、看门狗定时器、消息板结果回收和 worker 清理流程。
+
+### 已知限制
+
+- **放弃 `swarm` 后的 Antigravity 边界**：仅能调用当前会话实时 `invoke_subagent.Model` 枚举内的模型；无派发前配额预检（额度耗尽以调用期宿主报错为准）；多路并发出现局部失败时如实汇报，不静默换模也不补位。
+- **终端 CLI 输出语种**：`v0.1.1` 中 `scripts/install.mjs` 与 `scripts/advisor-hook.mjs` 的终端输出仍为中文，英文 CLI 适配延后至后续版本（所有 Prompt 文件、协议标记与面向模型的 Hook 拒绝提示保持英文）。
+
 ## [0.1.0] - 2026-12-14
 
 ### 新增
@@ -25,4 +43,5 @@
 - **内置费率表范围**：`scripts/lib/hook-policy.mjs` 中的 `MODEL_PRICE_PER_MTOK` 当前仅收录 `claude-opus-5-5`、`claude-sonnet-5-5` 与 `claude-fable-5-2` 前缀单价。遇到未收录模型时不会报错，仍会输出完整 token 计数，并将美元费用标为无法估算或下限值。
 - **仅安装 Skill 的作用范围（`npx skills add`）**：`skills.sh` 仅安装 `skills/ask-advisor/`（不含 Claude Code 的 `agents/` 模板与 Hook），在 Antigravity 下写入 `~/.agents/skills/ask-advisor`；切勿与 `scripts/install.mjs` 混装。
 
+[0.1.1]: https://github.com/chenbb8/ask-advisor/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/chenbb8/ask-advisor/releases/tag/v0.1.0

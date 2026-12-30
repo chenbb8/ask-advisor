@@ -7,6 +7,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-29
+
+### Changed
+
+- **Antigravity single-path routing**: All single-lane and 1–3 multi-lane Antigravity consultations now run through the native read-only offline `invoke_subagent(TypeName="research")` subagent. Every lane slot resolves dynamically against the session's live `invoke_subagent.Model` enum with no static model list, supporting generic tiers (`inherit`/`flash_lite`/`flash`/`pro`), unversioned family short names (`<family> <effort>`, `<family>-<effort>`, multi-lane `<family>:<effort>`), and effort-less named variants (`orchestrator-neon`, `orchestrator-carbon`).
+- **Antigravity validation & warnings**: Passing effort to an effort-less target warns and still runs that target. At call time, versioned slugs absent from the live enum (`gemini-4-*`, `gemini-3-*`), ambiguous short names, and out-of-enum models reject the entire batch (`0` subagent calls) and print compliant short-name rewrite hints instead of raw display names (the config stage still stores strings verbatim). Early warnings when setting a session default without effort now exempt `current`, generic tiers, and effort-less named variants.
+- **Gate 4 line-count threshold**: Mandatory pre-delivery review now also triggers when cumulative net changed lines across all non-test code files reach `added + deleted >= 60` in the current turn (even when fewer than 3 files changed), reusing the existing non-test exclusion list with no exemption.
+- **Evaluation suite & smoke checklist**: Expanded `tests/evals/cases.json` from 39 to 41 cases (`35 EN + 6 ZH`) with `c40-pre-delivery-60-lines` and `c41-pre-delivery-60-lines-excluded`, and updated `tests/smoke-checklist.md` for single-path Antigravity routing and targeted `--model sonnet --case ...` runs.
+
+### Removed
+
+- **Antigravity `swarm` execution path**: Removed the `swarm`-based multi-agent soft-isolation dispatch path, including prompt-only tool restrictions, pre-dispatch quota prechecks, watchdog timers, board result harvesting, and worker cleanup lifecycles.
+
+### Known Limitations
+
+- **Antigravity boundaries after retiring `swarm`**: Model selection is limited to entries present in the current session's live `invoke_subagent.Model` enum; there is no pre-dispatch quota precheck (exhausted quota surfaces as a host error at call time); partial failures in multi-lane parallel runs are reported as-is without silently swapping models or filling missing lanes.
+- **Terminal CLI language**: Raw CLI output from `scripts/install.mjs` and `scripts/advisor-hook.mjs` remains in Chinese in `v0.1.1`; English CLI localization is deferred to a future release (all prompt files, protocol markers, and model-facing hook denials remain in English).
+
 ## [0.1.0] - 2026-12-14
 
 ### Added
@@ -26,4 +44,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Built-in price table scope**: `MODEL_PRICE_PER_MTOK` in `scripts/lib/hook-policy.mjs` currently includes prefix rates for `claude-opus-5-5`, `claude-sonnet-5-5`, and `claude-fable-5-2`. Unlisted models degrade safely without throwing, still reporting complete token counts and marking USD cost as unestimated or a lower bound.
 - **Skill-only installation scope (`npx skills add`)**: `skills.sh` installs only `skills/ask-advisor/` (without Claude Code `agents/` templates or hooks) and writes to `~/.agents/skills/ask-advisor` on Antigravity; never mix `npx skills add` with `scripts/install.mjs`.
 
+[0.1.1]: https://github.com/chenbb8/ask-advisor/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/chenbb8/ask-advisor/releases/tag/v0.1.0

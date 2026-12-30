@@ -3613,7 +3613,7 @@ test("T5 run-skill-eval 多块提取与逐路断言：剥 [Route] 计长、块�
   const realCases = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, "tests", "evals", "cases.json"), "utf8").replace(/^\uFEFF/, "")
   );
-  assert.equal(realCases.cases.length, 39);
+  assert.equal(realCases.cases.length, 41);
   assert.doesNotThrow(() => validateCasesPayload(realCases));
   assert.throws(
     () =>

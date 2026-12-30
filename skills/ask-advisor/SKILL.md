@@ -11,7 +11,7 @@ compatibility: >-
   designed for Claude Code and Antigravity.
 disable-model-invocation: true
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # ask-advisor: Dual-Host Thin Multi-Lane Read-Only Advisor
@@ -25,7 +25,7 @@ Activated only when the user explicitly enters `/ask-advisor`. Supports **Claude
 - **Leading slash-command block only**: recognize only contiguous slash commands at the start of the message (ignore quotes, backticks, and code blocks; prose mentions such as `earlier /ask-advisor did not work` never activate and never error). Non-first-line co-invocation is allowed (e.g., `/plan-runner run x\n/ask-advisor opus high`). Unwrap Claude `<command-name>/ask-advisor</command-name><command-args>...</command-args>` (if trailing args cannot be attributed across multiple commands, conservatively activate with no args and inform the user).
 - **Three-tier truncation priority**:
   1. **`ask` branch**: truncate and hand off to a subsequent skill ONLY when a context-known `/skill` appears at the **start of a new line** (outside code blocks, colon-introduced lists, and interrogative sentences); ordinary paths like `/metrics`, `/api`, `/tmp` stay verbatim in the question.
-  2. **Branch 3 (`?`/`？` question)**: split as co-invocation ONLY when `/ask-advisor` has **0 config tokens and is immediately followed by a known `/skill`** (**convention: always use `ask` to ask about a `/skill` itself**); once config is provided, questions and slash tokens (e.g., `/ask-advisor gemini-4-neon-high /compact vs /clear — which costs less?`) are NOT truncated and never misfire `/compact`.
+  2. **Branch 3 (`?`/`？` question)**: split as co-invocation ONLY when `/ask-advisor` has **0 config tokens and is immediately followed by a known `/skill`** (**convention: always use `ask` to ask about a `/skill` itself**); once config is provided, questions and slash tokens (e.g., `/ask-advisor neon-high /compact vs /clear — which costs less?`) are NOT truncated and never misfire `/compact`.
   3. **Config / no-arg branch**: stop parsing args immediately at newline `\n` or a subsequent valid `/[a-z0-9][a-z0-9:_-]*` (not multi-segment paths or `.ext`), handing that `/skill` and its args to the next skill; **never write a `/`-prefixed token into `model`**.
 
 ### 1.2 Strict Three Branches & Control Commands
@@ -49,12 +49,12 @@ Activated only when the user explicitly enters `/ask-advisor`. Supports **Claude
 - **Two-arg config**: `<model> <low|medium|high|xhigh|max|current>` records `model` and `effort` respectively (2nd arg `current` only resets `effort`).
 - **Multi-lane syntax & per-lane effort**: join **2–3 lanes** (hard cap 3) with **compact no-space `+`** (e.g., `opus+sonnet`, `hydrogen+neon high`, `gemini-4-hydrogen-xhigh+gemini-4-neon-xhigh`); Branch 1 may set multi-lane as session default (must warn of multiplied cost). **Only multi-lane slots containing `+` support colon per-lane effort `model:effort`** (e.g., `opus:high+sonnet:low`, anchor records `model=opus:high+sonnet:low | effort=current`, split only when trailing segment matches `low|medium|high|xhigh|max|current`); **forbid** stacking `:` on native `slug` ending in `-low|-medium|-high|-xhigh|-max`, and **forbid** combining slot `:` with trailing shared effort or `current`.
 - **Invalid/ambiguous MUST error**: spaced `+` (`hydrogen + neon`), `*N`, `model(effort)`, >3 lanes, reserved word in multi-lane (`off|status|--clear|current|ask`), `:` on single lane, or without `ask`/`?`/`？`: ≥3 tokens or 2nd token outside effort/`current` enum → **error immediately, prompt to use `/ask-advisor [config] ask <question>`, and never disrupt a following `/skill`**.
-- **Unknown models & Antigravity early warning**: config stage validates syntax only and stores verbatim; call stage **never silently swaps models** (Claude passes through native errors; Antigravity Channel B checks `models` and errors listing candidates on missing/ambiguous). **Antigravity early warning**: if Branch 1 sets a Channel B default containing any effort-less short-name slot (not native effort-suffixed `slug`, no outer effort, no `:effort`), store verbatim but immediately warn without tools: `"Antigravity standard models carry effort suffixes; invoking directly will error as ambiguous—add an effort (e.g., hydrogen+neon high or opus:high+sonnet:low)."`
+- **Unknown models & Antigravity early warning**: config stage validates syntax only and stores verbatim; call stage **never silently swaps models or falls back to `inherit`** (Claude passes through native errors; Antigravity validates all slots against the live `invoke_subagent.Model` enum before dispatching, rejecting versioned slugs not in the enum such as `gemini-4-*`/`gemini-3-*`, missing models, or ambiguous slots across the whole batch with compliant short-name rewrite hints—in errors/hints never output raw display names with spaces/parentheses, and never `:` in single-lane hints). **Antigravity early warning**: if Branch 1 sets a default containing any family short-name slot that has multi-effort variants in the live enum (explicitly exempting `current`, `inherit`/`flash_lite`/`flash`/`pro`, effort-less `orchestrator-neon`/`orchestrator-carbon`, `-<effort>` forms, outer effort, and non-current `:effort`—i.e., `:low`/`:medium`/`:high`/`:xhigh`/`:max`; `:current` still lacks effort and triggers the warning), store verbatim but immediately warn without tools: `"Antigravity family models require an effort suffix in invoke_subagent; invoking directly will error as ambiguous—add an effort (e.g., hydrogen+neon high or hydrogen:xhigh+neon:high)."`
 
 ```text
 Branch 1: /ask-advisor gemini-4-hydrogen-high+gemini-4-neon-high\ncontinue -> set 2-lane default, warn multiplied cost, main agent runs "continue", never call advisor
 Branch 2: /ask-advisor opus:high+sonnet:low ask Is this lock safe?\n<logs> -> one-shot 2-lane per-lane effort blind review, keep multi-line logs
-Branch 3: /ask-advisor gemini-4-neon-high /compact vs /clear — cheaper?\ncontinue -> first-line question to advisor only, no /compact misfire, rest to main agent
+Branch 3: /ask-advisor neon-high /compact vs /clear — cheaper?\ncontinue -> first-line question to advisor only, no /compact misfire, rest to main agent
 Co-skill: /ask-advisor /plan-runner run x or /ask-advisor /brainstorm high -> stop parsing at /skill, never write /skill into model
 Multi+co: /ask-advisor hydrogen+neon high /plan-runner run x -> set 2-lane + shared high, hand /plan-runner to next skill
 Err+co:   /ask-advisor hydrogen + neon /plan-runner -> error on spaced +, do not disrupt /plan-runner
@@ -80,7 +80,7 @@ While active, hitting any gate **MUST NOT be skipped or decided unilaterally**: 
 1. **Architecture / Approach Fork**: ≥2 architectural, data-format, or implementation options with real trade-offs to weigh;
 2. **Repeated Failure**: the same error, build, or test failure occurs **2 consecutive times** (with a fix attempted in between) and remains unresolved;
 3. **High-Risk Change**: before editing core state machines, concurrency/locking, auth/security, DB schemas, irreversible operations, or multi-file refactors;
-4. **Pre-Delivery Review (no exemption)**: before claiming completion when this turn modified **≥3 non-test code files** or touched Category 3 high-risk areas, trigger mechanically once. "Non-test code files" excludes paths containing `test`/`tests`/`__tests__`/`spec` segments, files matching `*_test.*`/`*.test.*`/`test_*`, and extensions `.md`/`.json`/`.txt`/`.yml`/`.yaml`/`.toml`/`.lock`/`.svg`/`.csv`.
+4. **Pre-Delivery Review (no exemption)**: before claiming completion when this turn modified **≥3 non-test code files**, accumulated **≥60 net changed lines (`added + deleted >= 60`) across all non-test code files** (a 1-line replacement counts as `+1/-1 = 2`; newly created untracked non-test code files count all their lines; exclude unchanged context lines and repeated edits to the same line in this turn; do not rely solely on `git diff HEAD`), or touched Category 3 high-risk areas, trigger mechanically once. "Non-test code files" excludes paths containing `test`/`tests`/`__tests__`/`spec` segments, files matching `*_test.*`/`*.test.*`/`test_*`, and extensions `.md`/`.json`/`.txt`/`.yml`/`.yaml`/`.toml`/`.lock`/`.svg`/`.csv`.
 
 - **Co-invocation & hard rules**: with `/brainstorm`, trigger once before converging on the final choice; with `/plan-runner run`, do not repeatedly interrupt approved routine steps (unplanned forks, repeated failures, high-risk edits, and pre-delivery review still trigger). `"This is just a test/smoke check"` does NOT exempt; only Gates 1–3 may be skipped once if the user explicitly says to skip the advisor this time (must state so in the reply). While active, **NEVER swallow non-zero exit codes** (forbid `; echo "exit=$?"`, `|| true`, `; $LASTEXITCODE`, `try{}catch{}`, `; $true`, and truncating pipes `| tail`/`| head`/`| Select-Object`).
 - **Non-triggers & quotas**: do not abuse on trivial renames, formatting, or single small edits. Active soft cap defaults to **5** (explicit `ask`/`?`/`？` does not increment `used`); at `used=<limit>/<limit>`, pause auto-triggers and ask the user to extend quota or send `/ask-advisor --clear`. Claude probing also enforces a hard **8-round equivalent pool per session (8/16/24 dispatches for 1/2/3 lanes)**; when exhausted or `< 1` full multi-lane round remains, dispatch the entire batch to zero-tool `ask-advisor` and note `/ask-advisor --clear` (never refuse explicit `ask`).
@@ -89,14 +89,14 @@ While active, hitting any gate **MUST NOT be skipped or decided unilaterally**: 
 
 **Never pass full chat history, entire large files, or raw full build logs**; hard cap per capsule: **≤ 6000 chars** and **≤ 200 effective lines**.
 
-**Evidence-Gathering Capsule (6 sections — normal template for Claude self-check pass & Antigravity Channels A/B)**:
+**Evidence-Gathering Capsule (6 sections — normal template for Claude self-check pass & Antigravity)**:
 ```markdown
 [Focus] <1-2 sentences stating the decision point or core question>
 [Proposed Design or Changes] <verbatim proposed design/pseudocode/spec clauses absent from repo, or core git diff summary; mark uncommitted proposals>
 [Assertion List] <≤4 core risk hypotheses, each tagged [Current Code] (verify in repo) or [Proposed Design - Uncommitted] (reason from text only; never search repo for nonexistent symbols)>
-[File Pointers] <exact paths relative to [Readable Roots] with key symbols/sections (include symbols or line ranges for large files); unknown: "TBD via Glob" (Claude only; forbidden in Antigravity Channel B); pure conceptual: "None (no repo read needed)">
+[File Pointers] <exact paths relative to [Readable Roots] with key symbols/sections (include symbols or line ranges for large files); unknown: "TBD via Glob"; pure conceptual: "None (no repo read needed)">
 [Readable Roots] <comma-separated absolute paths allowed for read-only probing; pure conceptual: "None (no repo read needed)">
-[Constraints & Output Format] Read-only probing strictly within [Readable Roots] (Claude: Read/Grep/Glob; Antigravity: obey soft budget, Channel B uses read_file to inspect and post_message to hand back—strictly forbid run_command/edit_file/write_file/search_web/run_workflow/.env/secrets/outside-root/swarm/read_board). Do not modify files, run commands, access the network, or spawn subagents. When search tools are available, check repo-wide upstream callers/write sites before concluding. Output only: **Conclusion** (1-2 sentences); **Assertion Verification** (Assertion ID | Verdict: True/False/Unverified | Evidence: file:line); **Findings** (independent ≤ 8 for single-lane, see cap for multi-lane; Severity | Issue | Verdict: True/False/Unverified | Evidence: file:line); **Unverified Items**.
+[Constraints & Output Format] Read-only probing strictly within [Readable Roots] (Claude: Read/Grep/Glob; Antigravity: native read-only offline research subagent obeying soft budget—forbid .env/secrets/outside-root reads). Do not modify files, run commands, access the network, or spawn subagents. When search tools are available, check repo-wide upstream callers/write sites before concluding. Output only: **Conclusion** (1-2 sentences); **Assertion Verification** (Assertion ID | Verdict: True/False/Unverified | Evidence: file:line); **Findings** (independent ≤ 8 for single-lane, see cap for multi-lane; Severity | Issue | Verdict: True/False/Unverified | Evidence: file:line); **Unverified Items**.
 ```
 
 **Zero-Tool Fallback Capsule (4 sections — Claude fallback only on self-check fail, verify `fail`, or quota exhausted)**:
@@ -111,15 +111,14 @@ While active, hitting any gate **MUST NOT be skipped or decided unilaterally**: 
 
 ## 5. Startup Self-Check (Fail-Closed) & Dual-Host Routing
 
-| Host & Condition | Target Agent / Channel | `evidence` | `cap` |
+| Host & Condition | Target Agent | `evidence` | `cap` |
 |---|---|---|---|
 | Claude Code (self-check pass & verify not failed) | `ask-advisor-probe` | `read` | `hard` (read/call + 8-round pool + turn cap; thinking soft) |
 | Claude Code (self-check fail, verify `fail`, or cap hit) | `ask-advisor` | `inline` | `hard` (zero-tool) |
-| Antigravity Channel A (default / `research`) | `invoke_subagent(research)` (native read-only, offline) | `read` | `soft` (`[Readable Roots]` read-only probing, no hard read cap) |
-| Antigravity Channel B (exact model / multi-lane / `swarm`) | `swarm` (full-perm soft isolation: `read_file` + `post_message` only; forbid shell/write/net/`swarm`/`read_board`) | `read` | `soft` (`[Readable Roots]` sliced `read_file` only, no hard read cap) |
+| Antigravity (all single & 1–3 multi-lane configs) | `invoke_subagent(research)` (native read-only, offline) | `read` | `soft` (`[Readable Roots]` read-only probing, no hard read cap) |
 
 - **Claude probing guardrails**: run `--verify-probe` once after the first probing return (for multi-lane, wait for all lanes before running once; stop after `ok`; on `fail`, degrade to `evidence=inline` and inform user); on zero output, resume the same `agent_id` via `SendMessage` at most once solely to hand back—if still empty, mark failed; downgrade `effort=max` to `xhigh` with warning **only for multi-turn `ask-advisor-probe`**, pass `max` through to single-turn `ask-advisor`.
-- **Missing read-only / zero-tool agent (Fail-Closed)**: never degrade to an unrestricted general subagent; before Claude's first call verify `.claude/agents/ask-advisor.md` (and `ask-advisor-probe.md` if probing) exists (Antigravity Channel A needs no agent file); if missing, abort and print install commands (project `node ".ask-advisor/scripts/install.mjs" --host claude --scope project`; global `node "$HOME/.ask-advisor/scripts/install.mjs" --host claude`; repo `node scripts/install.mjs --host claude`). Only after confirming neither project nor global `install.mjs` exists, append this 6-line Claude-only fallback template:
+- **Missing read-only / zero-tool agent (Fail-Closed)**: never degrade to an unrestricted general subagent; before Claude's first call verify `.claude/agents/ask-advisor.md` (and `ask-advisor-probe.md` if probing) exists (Antigravity needs no agent file); if missing, abort and print install commands (project `node ".ask-advisor/scripts/install.mjs" --host claude --scope project`; global `node "$HOME/.ask-advisor/scripts/install.mjs" --host claude`; repo `node scripts/install.mjs --host claude`). Only after confirming neither project nor global `install.mjs` exists, append this 6-line Claude-only fallback template:
   ```markdown
   ---
   name: ask-advisor
@@ -130,4 +129,4 @@ While active, hitting any gate **MUST NOT be skipped or decided unilaterally**: 
   ---
   Do not read other files or search the repository; answer solely from this capsule. Do not modify files, run commands, or spawn subagents; output only **Conclusion**, ≤8 **Findings** with file:line evidence, and **Unverified Items**.
   ```
-- For exact dual-host routing, multi-lane concurrency details, Hook CLI protocol, and Antigravity `swarm` soft-isolation workflow, see: [Host Adapter Reference](./references/host-adapters.md).
+- For exact dual-host routing, multi-lane concurrency details, Hook CLI protocol, and Antigravity invoke_subagent(research) live-enum routing, see: [Host Adapter Reference](./references/host-adapters.md).
